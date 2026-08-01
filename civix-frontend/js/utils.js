@@ -173,7 +173,21 @@ function navigateTo(pageId, label) {
 
 // ── Session guard ─────────────────────────────────────────────
 function requireAuth() {
-    if (!localStorage.getItem(CivixConfig.TOKEN_KEY)) {
+    // Accept either the direct token key or a token embedded inside the saved user object
+    let token = localStorage.getItem(CivixConfig.TOKEN_KEY);
+    if (!token) {
+        try {
+            const user = JSON.parse(localStorage.getItem(CivixConfig.USER_KEY));
+            if (user && user.accessToken) {
+                token = user.accessToken;
+                // persist canonical keys so other code paths work
+                localStorage.setItem(CivixConfig.TOKEN_KEY, token);
+                if (user.refreshToken) localStorage.setItem(CivixConfig.REFRESH_KEY, user.refreshToken);
+            }
+        } catch (e) { /* ignore parse errors */ }
+    }
+
+    if (!token) {
         window.location.href = 'index.html';
         return false;
     }

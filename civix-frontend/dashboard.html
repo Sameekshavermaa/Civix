@@ -43,10 +43,12 @@
                 <div class="topbar-subtitle" id="topbarSubtitle">Green Valley Apartments</div>
             </div>
             <div class="topbar-actions">
-                <button class="topbar-btn" title="Notifications"><i class="fa-solid fa-bell"></i><span class="notif-dot"></span></button>
-                <button class="topbar-btn" title="Settings"><i class="fa-solid fa-gear"></i></button>
+                <button class="topbar-btn" id="topbarNotificationsBtn" title="Notifications"><i class="fa-solid fa-bell"></i><span class="notif-dot"></span></button>
+                <button class="topbar-btn" id="topbarSettingsBtn" title="Settings"><i class="fa-solid fa-gear"></i></button>
             </div>
         </header>
+        <div class="topbar-panel hidden" id="topbarNotificationsPanel"></div>
+        <div class="topbar-panel hidden" id="topbarSettingsPanel"></div>
 
         <!-- Pages Container -->
         <main class="page-content">
@@ -215,6 +217,53 @@
                 <div id="noticesContainer" class="notice-list"></div>
             </div>
 
+            <!-- ════════════ AI Assistant ════════════ -->
+            <div class="page" id="page-bylaw">
+                <div class="page-header">
+                    <div class="page-header-left">
+                        <h1>AI Assistant</h1>
+                        <p>Ask society-bylaw questions and get direct rule-based guidance.</p>
+                    </div>
+                </div>
+                <div class="bylaw-layout">
+                    <div class="card bylaw-chat-card">
+                        <div class="card-header">
+                            <h3><i class="fa-solid fa-comments" style="color:var(--primary);margin-right:6px"></i>Chat</h3>
+                            <button class="btn btn-secondary btn-sm" type="button" onclick="clearBylawHistory()">
+                                <i class="fa-solid fa-trash"></i> Clear History
+                            </button>
+                        </div>
+                        <div class="card-body">
+                            <div id="bylawChatThread" class="bylaw-thread"></div>
+                            <form id="bylawChatForm" class="bylaw-composer" onsubmit="submitBylawQuestion(event)">
+                                <textarea id="bylawQuestionInput" class="form-textarea" rows="2" placeholder="Ask a bylaw question..."></textarea>
+                                <div class="bylaw-composer-actions">
+                                    <div class="text-muted text-sm">Try one of the suggested questions below.</div>
+                                    <button type="submit" class="btn btn-primary">
+                                        <i class="fa-solid fa-paper-plane"></i> Ask
+                                    </button>
+                                </div>
+                            </form>
+                        </div>
+                    </div>
+                    <div class="bylaw-side">
+                        <div class="card">
+                            <div class="card-header"><h3>Suggested Questions</h3></div>
+                            <div class="card-body">
+                                <div id="bylawSuggestions" class="suggestions-grid"></div>
+                            </div>
+                        </div>
+                        <div class="card" style="margin-top:20px">
+                            <div class="card-header"><h3>Search History</h3></div>
+                            <div class="card-body">
+                                <input type="text" id="bylawHistoryFilter" class="form-input" placeholder="Filter history..." oninput="renderBylawHistory()">
+                                <div id="bylawHistoryList" class="history-list"></div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
             <!-- ════════════ ADMIN: MAINTENANCE PAGE ════════════ -->
             <div class="page" id="page-maintenance">
                 <div class="page-header">
@@ -332,11 +381,11 @@
                                 <div class="form-row">
                                     <div class="form-group">
                                         <label class="form-label">Block</label>
-                                        <input type="text" id="pfBlock" class="form-input" readonly style="background:var(--surface-2)">
+                                        <input type="text" id="pfBlock" class="form-input" placeholder="Block name">
                                     </div>
                                     <div class="form-group">
                                         <label class="form-label">Floor</label>
-                                        <input type="number" id="pfFloor" class="form-input" readonly style="background:var(--surface-2)">
+                                        <input type="number" id="pfFloor" class="form-input" min="0" placeholder="Floor number">
                                     </div>
                                 </div>
                                 <div class="form-row">
@@ -550,7 +599,7 @@
                         <input type="checkbox" id="noticePinned"> Pin to top
                     </label>
                     <label style="display:flex;align-items:center;gap:8px;cursor:pointer;font-size:.88rem;color:var(--text-secondary)">
-                        <input type="checkbox" id="noticePublished"> Publish immediately
+                        <input type="checkbox" id="noticePublished" checked> Publish immediately
                     </label>
                 </div>
                 <div class="modal-footer" style="padding:0;border:none;margin-top:8px">
@@ -738,14 +787,16 @@
 </div>
 
 <!-- Scripts -->
-<script src="js/config.js"></script>
-<script src="js/api.js"></script>
-<script src="js/utils.js"></script>
-<script src="js/complaints.js"></script>
-<script src="js/notices.js"></script>
-<script src="js/maintenance.js"></script>
-<script src="js/residents.js"></script>
-<script src="js/app.js"></script>
+<script src="js/config.js?v=4"></script>
+<script src="js/session.js?v=4"></script>
+<script src="js/api.js?v=4"></script>
+<script src="js/utils.js?v=4"></script>
+<script src="js/complaints.js?v=4"></script>
+<script src="js/notices.js?v=4"></script>
+<script src="js/bylaw.js?v=4"></script>
+<script src="js/maintenance.js?v=4"></script>
+<script src="js/residents.js?v=4"></script>
+<script src="js/app.js?v=4"></script>
 <script>
     // Post-init hooks
     document.addEventListener('DOMContentLoaded', () => {

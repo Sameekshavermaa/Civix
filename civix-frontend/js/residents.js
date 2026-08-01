@@ -170,6 +170,8 @@ async function saveProfile(e) {
     const payload = {
         fullName:             document.getElementById('pfFullName').value.trim(),
         phone:                document.getElementById('pfPhone').value.trim(),
+        blockName:            document.getElementById('pfBlock').value.trim() || null,
+        floorNumber:          document.getElementById('pfFloor').value ? parseInt(document.getElementById('pfFloor').value, 10) : null,
         emergencyContactName: document.getElementById('pfEmgName').value.trim()  || null,
         emergencyContactPhone:document.getElementById('pfEmgPhone').value.trim() || null,
     };

@@ -14,6 +14,7 @@ const App = (() => {
 
         renderSidebar();
         bindSidebarToggle();
+        bindTopbarActions();
         bindLogout();
         loadDashboard();
         navigateTo('page-dashboard', 'Dashboard');
@@ -63,11 +64,18 @@ const App = (() => {
             </button>
         `;
 
+        const commonItems = `
+            <button class="nav-item" data-page="page-bylaw" onclick="navigateTo('page-bylaw','AI Assistant'); loadBylawAssistant()">
+                <i class="fa-solid fa-robot"></i> AI Assistant
+            </button>
+        `;
+
         nav.innerHTML = `
             <p class="nav-section-label">Main Menu</p>
             <button class="nav-item active" data-page="page-dashboard" onclick="navigateTo('page-dashboard','Dashboard'); loadDashboard()">
                 <i class="fa-solid fa-gauge-high"></i> Dashboard
             </button>
+            ${commonItems}
             ${adminItems}
         `;
     }
@@ -84,9 +92,86 @@ const App = (() => {
         });
     }
 
+    function bindTopbarActions() {
+        const notifBtn = document.getElementById('topbarNotificationsBtn');
+        const settingsBtn = document.getElementById('topbarSettingsBtn');
+        const notifPanel = document.getElementById('topbarNotificationsPanel');
+        const settingsPanel = document.getElementById('topbarSettingsPanel');
+
+        function closePanels() {
+            notifPanel?.classList.add('hidden');
+            settingsPanel?.classList.add('hidden');
+        }
+
+        async function openNotifications() {
+            closePanels();
+            if (!notifPanel) return;
+            notifPanel.innerHTML = '<h4>Notifications</h4><div class="panel-empty">Loading notices...</div>';
+            notifPanel.classList.remove('hidden');
+            try {
+                const res = await Api.notices.active(societyId);
+                const items = res?.success ? (res.data || []) : [];
+                notifPanel.innerHTML = `<h4>Notifications</h4>` + (
+                    items.length
+                        ? items.slice(0, 5).map(n => `
+                            <button class="panel-item" type="button" onclick="navigateTo('page-notices','Notices'); loadNotices()">
+                                <div class="font-bold">${escHtml(n.title)}</div>
+                                <div class="text-muted text-sm">${timeAgo(n.publishDate)}</div>
+                            </button>
+                        `).join('')
+                        : '<div class="panel-empty">No active notices right now.</div>'
+                );
+            } catch {
+                notifPanel.innerHTML = '<h4>Notifications</h4><div class="panel-empty">Could not load notifications.</div>';
+            }
+        }
+
+        function openSettings() {
+            closePanels();
+            if (!settingsPanel) return;
+            settingsPanel.innerHTML = `
+                <h4>Quick Actions</h4>
+                <button class="panel-item" type="button" onclick="navigateTo('page-profile','My Profile'); loadProfile();">
+                    My Profile
+                </button>
+                <button class="panel-item" type="button" onclick="navigateTo('page-bylaw','AI Assistant'); loadBylawAssistant();">
+                    AI Assistant
+                </button>
+                <button class="panel-item" type="button" onclick="Auth.logout()">
+                    Sign Out
+                </button>
+            `;
+            settingsPanel.classList.remove('hidden');
+        }
+
+        notifBtn?.addEventListener('click', (e) => {
+            e.stopPropagation();
+            openNotifications();
+        });
+        settingsBtn?.addEventListener('click', (e) => {
+            e.stopPropagation();
+            openSettings();
+        });
+
+        document.addEventListener('click', (e) => {
+            const clickedNotif = notifBtn?.contains(e.target);
+            const clickedSettings = settingsBtn?.contains(e.target);
+            if (!notifPanel?.contains(e.target) && !settingsPanel?.contains(e.target) &&
+                !clickedNotif && !clickedSettings) {
+                closePanels();
+            }
+        });
+    }
+
     function bindLogout() {
         document.getElementById('logoutBtn')?.addEventListener('click', () => {
-            if (confirmAction('Are you sure you want to log out?')) Auth.logout();
+            console.log('Logout button clicked');
+            if (confirmAction('Are you sure you want to log out?')) {
+                console.log('User confirmed logout, calling Auth.logout()');
+                Auth.logout();
+            } else {
+                console.log('User cancelled logout');
+            }
         });
     }
 

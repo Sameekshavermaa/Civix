@@ -208,6 +208,47 @@ button { cursor: pointer; font-family: var(--font); }
     background: var(--danger); border-radius: 50%;
     border: 2px solid var(--surface);
 }
+.topbar-panel {
+    position: fixed;
+    top: calc(var(--header-h) + 8px);
+    right: 24px;
+    z-index: 120;
+    width: min(360px, calc(100vw - 32px));
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    box-shadow: var(--shadow-lg);
+    padding: 12px;
+}
+.topbar-panel.hidden { display: none !important; }
+.topbar-panel h4 {
+    font-size: .78rem;
+    text-transform: uppercase;
+    letter-spacing: .08em;
+    color: var(--text-muted);
+    margin-bottom: 10px;
+}
+.topbar-panel .panel-item {
+    display: block;
+    width: 100%;
+    text-align: left;
+    padding: 10px 12px;
+    border-radius: var(--radius-sm);
+    border: 1px solid var(--border);
+    background: var(--surface-2);
+    color: var(--text-secondary);
+    margin-bottom: 8px;
+}
+.topbar-panel .panel-item:hover {
+    background: var(--primary-light);
+    color: var(--primary);
+    border-color: var(--primary-light);
+}
+.topbar-panel .panel-empty {
+    color: var(--text-muted);
+    font-size: .88rem;
+    padding: 8px 2px;
+}
 
 /* ---------- Page Content ---------- */
 .page-content { padding: 24px; flex: 1; }
@@ -503,6 +544,139 @@ button { cursor: pointer; font-family: var(--font); }
 }
 .ai-badge i { color: var(--secondary); }
 
+/* ---------- Bylaw Assistant ---------- */
+.bylaw-layout {
+    display: grid;
+    grid-template-columns: minmax(0, 1.5fr) minmax(280px, .9fr);
+    gap: 20px;
+}
+.bylaw-chat-card .card-body {
+    display: flex;
+    flex-direction: column;
+    gap: 16px;
+}
+.bylaw-thread {
+    min-height: 420px;
+    max-height: 62vh;
+    overflow-y: auto;
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+    padding: 4px 2px;
+}
+.bylaw-message {
+    display: flex;
+    gap: 10px;
+    align-items: flex-start;
+}
+.bylaw-message.user { justify-content: flex-end; }
+.bylaw-bubble {
+    max-width: 86%;
+    border: 1px solid var(--border);
+    background: var(--surface-2);
+    border-radius: 14px;
+    padding: 14px 16px;
+    box-shadow: var(--shadow);
+}
+.bylaw-message.user .bylaw-bubble {
+    background: linear-gradient(135deg, var(--primary), var(--secondary));
+    color: #fff;
+    border-color: transparent;
+}
+.bylaw-bubble h4 {
+    font-size: .78rem;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: .08em;
+    margin-bottom: 8px;
+}
+.bylaw-bubble p {
+    font-size: .92rem;
+    line-height: 1.7;
+}
+.bylaw-answer-grid {
+    display: grid;
+    grid-template-columns: 1fr;
+    gap: 10px;
+    margin-top: 12px;
+}
+.bylaw-answer-card {
+    background: rgba(255,255,255,.14);
+    border-radius: 10px;
+    padding: 10px 12px;
+}
+.bylaw-answer-card strong {
+    display: block;
+    font-size: .72rem;
+    text-transform: uppercase;
+    letter-spacing: .06em;
+    margin-bottom: 4px;
+}
+.bylaw-composer {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+}
+.bylaw-composer .form-textarea {
+    min-height: 88px;
+    resize: vertical;
+}
+.bylaw-composer-actions {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    flex-wrap: wrap;
+}
+.suggestions-grid {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 10px;
+}
+.suggestion-chip {
+    border: 1px solid var(--border);
+    background: var(--surface);
+    color: var(--text-secondary);
+    border-radius: 999px;
+    padding: 8px 12px;
+    font-size: .85rem;
+    transition: var(--transition);
+}
+.suggestion-chip:hover {
+    background: var(--primary-light);
+    color: var(--primary);
+    border-color: var(--primary-light);
+}
+.history-list {
+    margin-top: 14px;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    max-height: 360px;
+    overflow-y: auto;
+}
+.history-item {
+    width: 100%;
+    text-align: left;
+    border: 1px solid var(--border);
+    background: var(--surface-2);
+    border-radius: var(--radius-sm);
+    padding: 10px 12px;
+    color: var(--text-secondary);
+    transition: var(--transition);
+}
+.history-item:hover {
+    border-color: var(--primary-light);
+    background: var(--primary-light);
+    color: var(--primary);
+}
+.history-item small {
+    display: block;
+    font-size: .72rem;
+    color: var(--text-muted);
+    margin-top: 4px;
+}
+
 /* ---------- File Upload ---------- */
 .file-upload-area {
     border: 2px dashed var(--border-dark);
@@ -569,6 +743,7 @@ button { cursor: pointer; font-family: var(--font); }
     .sidebar.open { transform: translateX(0); box-shadow: var(--shadow-lg); }
     .main-content { margin-left: 0; }
     .grid-3 { grid-template-columns: 1fr 1fr; }
+    .bylaw-layout { grid-template-columns: 1fr; }
 }
 @media (max-width: 768px) {
     .page-content { padding: 16px; }

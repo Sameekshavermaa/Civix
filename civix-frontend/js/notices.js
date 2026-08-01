@@ -79,6 +79,7 @@ function openCreateNotice() {
     document.getElementById('noticeForm').reset();
     document.getElementById('noticeId').value = '';
     document.getElementById('noticePublishDate').value = new Date().toISOString().slice(0,16);
+    document.getElementById('noticePublished').checked = true;
     openModal('noticeModal');
 }
 

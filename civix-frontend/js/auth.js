@@ -2,31 +2,11 @@
    Civix – Auth Page Logic
    ============================================================ */
 
-const Auth = (() => {
-    function getUser()  { try { return JSON.parse(localStorage.getItem(CivixConfig.USER_KEY)); } catch { return null; } }
-    function isLoggedIn(){ return !!localStorage.getItem(CivixConfig.TOKEN_KEY); }
-    function isAdmin()  { const u = getUser(); return u && u.roles && u.roles.includes('ROLE_ADMIN'); }
-    function isResident(){ const u = getUser(); return u && u.roles && u.roles.includes('ROLE_RESIDENT'); }
-
-    function saveSession(data) {
-        localStorage.setItem(CivixConfig.TOKEN_KEY,   data.accessToken);
-        localStorage.setItem(CivixConfig.REFRESH_KEY, data.refreshToken);
-        localStorage.setItem(CivixConfig.USER_KEY,    JSON.stringify(data));
-    }
-
-    function logout(silent = false) {
-        if (!silent) { Api.auth.logout().catch(() => {}); }
-        localStorage.removeItem(CivixConfig.TOKEN_KEY);
-        localStorage.removeItem(CivixConfig.REFRESH_KEY);
-        localStorage.removeItem(CivixConfig.USER_KEY);
-        window.location.href = 'index.html';
-    }
-
-    return { getUser, isLoggedIn, isAdmin, isResident, saveSession, logout };
-})();
-
-// ── Redirect if already logged in ───────────────────────────
-if (Auth.isLoggedIn()) { window.location.href = 'dashboard.html'; }
+// ── Redirect if already logged in (auth page only) ───────────
+if (Auth.isLoggedIn()) {
+    const onAuthPage = /(^|\/)index\.html?$/.test(window.location.pathname) || window.location.pathname.endsWith('/');
+    if (onAuthPage) window.location.href = 'dashboard.html';
+}
 
 // ── Tab switching ─────────────────────────────────────────────
 function switchTab(tab) {

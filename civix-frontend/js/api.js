@@ -38,6 +38,8 @@ const Api = (() => {
                 }
             }
 
+
+
             const data = await res.json();
             return data;
         } catch (err) {
@@ -102,6 +104,10 @@ const Api = (() => {
             update:  (id, d)   => request('PUT',    `/notices/${id}`, d),
             delete:  (id)      => request('DELETE', `/notices/${id}`),
             publish: (id)      => request('PATCH',  `/notices/${id}/publish`),
+        },
+        bylaw: {
+            chat:        (d) => request('POST', '/bylaw/chat', d),
+            suggestions: ()  => request('GET',  '/bylaw/suggestions'),
         },
         maintenance: {
             my:              ()        => request('GET',  '/maintenance/my'),
