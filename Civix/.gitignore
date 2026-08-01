@@ -1,0 +1,15 @@
+.DS_Store
+
+# Python environments and caches
+.venv/
+venv/
+__pycache__/
+*.pyc
+
+# Java build output and logs
+civix-backend/target/
+civix-backend/logs/
+
+# IDE files
+.idea/
+.vscode/
