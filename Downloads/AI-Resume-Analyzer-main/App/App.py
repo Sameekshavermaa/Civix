@@ -6,45 +6,167 @@ import streamlit as st # core package used in this project
 import pandas as pd
 import base64, random
 import time,datetime
-import pymysql
+import importlib
+pymysql = None
+PYMYSQL_AVAILABLE = False
+mysql_connector = None
+MYSQLCONNECTOR_AVAILABLE = False
+DBAPI = None
+# Try to import PyMySQL first
+try:
+    pymysql = importlib.import_module('pymysql')
+    PYMYSQL_AVAILABLE = True
+    DBAPI = 'pymysql'
+except Exception:
+    pymysql = None
+    PYMYSQL_AVAILABLE = False
+# Fallback to mysql-connector-python (module name: mysql.connector)
+try:
+    mysql_connector = importlib.import_module('mysql.connector')
+    MYSQLCONNECTOR_AVAILABLE = True
+    if DBAPI is None:
+        DBAPI = 'mysqlconnector'
+except Exception:
+    mysql_connector = None
+    MYSQLCONNECTOR_AVAILABLE = False
 import os
 import socket
 import platform
-import geocoder
+# geocoder may not be available in all environments; try to import and provide a fallback using requests/ipinfo
+try:
+    geocoder = importlib.import_module('geocoder')
+    GEOCODER_AVAILABLE = True
+except Exception:
+    geocoder = None
+    GEOCODER_AVAILABLE = False
+import requests
 import secrets
 import io,random
-import plotly.express as px # to create visualisations at the admin session
-import plotly.graph_objects as go
-from geopy.geocoders import Nominatim
+import re
+# try to import plotly; if not available, set a flag and provide fallbacks
+try:
+    # use importlib to avoid static analysis errors when plotly isn't installed
+    px = importlib.import_module('plotly.express')  # to create visualisations at the admin session
+    go = importlib.import_module('plotly.graph_objects')
+    PLOTLY_AVAILABLE = True
+except Exception:
+    px = None
+    go = None
+    PLOTLY_AVAILABLE = False
+
+# geopy may not be available in all environments; import Nominatim dynamically and guard usage
+try:
+    _geopy_geocoders = importlib.import_module('geopy.geocoders')
+    Nominatim = getattr(_geopy_geocoders, 'Nominatim', None)
+    GEOPY_AVAILABLE = Nominatim is not None
+except Exception:
+    Nominatim = None
+    GEOPY_AVAILABLE = False
 # libraries used to parse the pdf files
 from pyresparser import ResumeParser
-from pdfminer3.layout import LAParams, LTTextBox
-from pdfminer3.pdfpage import PDFPage
-from pdfminer3.pdfinterp import PDFResourceManager
-from pdfminer3.pdfinterp import PDFPageInterpreter
-from pdfminer3.converter import TextConverter
+# Try to import pdfminer.six high-level API; if not available, fall back to PyPDF2 for text extraction
+PDFMINER_AVAILABLE = False
+PYPDF2_AVAILABLE = False
+extract_text = None
+_pypdf2 = None
+
+try:
+    _pdfminer_high_level = importlib.import_module('pdfminer.high_level')
+    extract_text = getattr(_pdfminer_high_level, 'extract_text', None)
+    if extract_text is not None:
+        PDFMINER_AVAILABLE = True
+except Exception:
+    extract_text = None
+    PDFMINER_AVAILABLE = False
+
+try:
+    _pypdf2 = importlib.import_module('PyPDF2')
+    PYPDF2_AVAILABLE = True
+except Exception:
+    _pypdf2 = None
+    PYPDF2_AVAILABLE = False
 from streamlit_tags import st_tags
 from PIL import Image
 # pre stored data for prediction purposes
 from Courses import ds_course,web_course,android_course,ios_course,uiux_course,resume_videos,interview_videos
-import nltk
-nltk.download('stopwords')
 
 
-###### Preprocessing functions ######
-
-
-# Generates a link allowing the data in a given panda dataframe to be downloaded in csv format 
-def get_csv_download_link(df,filename,text):
+# Generates a link allowing the data in a given panda dataframe to be downloaded in csv format
+def get_csv_download_link(df, filename, text):
     csv = df.to_csv(index=False)
-    ## bytes conversions
-    b64 = base64.b64encode(csv.encode()).decode()      
+    b64 = base64.b64encode(csv.encode()).decode()
     href = f'<a href="data:file/csv;base64,{b64}" download="{filename}">{text}</a>'
     return href
 
 
-# Reads Pdf file and check_extractable
+# Reads Pdf file and returns extracted text using the best available library
 def pdf_reader(file):
+    # Prefer pdfminer.high_level.extract_text if available
+    try:
+        if PDFMINER_AVAILABLE and extract_text is not None:
+            try:
+                return extract_text(file) or ""
+            except Exception:
+                # if extract_text fails, fall through to next option
+                pass
+
+        # Fallback to PyPDF2 if available
+        if PYPDF2_AVAILABLE and _pypdf2 is not None:
+            PdfReader = getattr(_pypdf2, 'PdfReader', None)
+            if PdfReader is None:
+                # older PyPDF2 compatibility
+                PdfFileReader = getattr(_pypdf2, 'PdfFileReader', None)
+                if PdfFileReader:
+                    try:
+                        with open(file, 'rb') as fh:
+                            reader = PdfFileReader(fh)
+                            num_pages = getattr(reader, 'numPages', 0)
+                            text_parts = []
+                            for i in range(num_pages):
+                                try:
+                                    page = reader.getPage(i)
+                                    text_parts.append(page.extractText() or "")
+                                except Exception:
+                                    pass
+                            return "\n".join(text_parts)
+                    except Exception:
+                        return ""
+                return ""
+            else:
+                try:
+                    # PdfReader accepts path-like or file object
+                    reader = PdfReader(file)
+                    text_parts = []
+                    pages = getattr(reader, 'pages', None)
+                    if pages is None:
+                        # older versions may use getNumPages/getPage
+                        num_pages = getattr(reader, 'getNumPages', lambda: 0)()
+                        for i in range(num_pages):
+                            try:
+                                page = reader.getPage(i)
+                                text_parts.append(page.extract_text() or page.extractText() or "")
+                            except Exception:
+                                pass
+                    else:
+                        for p in pages:
+                            try:
+                                # newer PyPDF2 exposes extract_text on PageObject
+                                text_parts.append(p.extract_text() or "")
+                            except Exception:
+                                try:
+                                    text_parts.append(p.extractText() or "")
+                                except Exception:
+                                    pass
+                    return "\n".join(text_parts)
+                except Exception:
+                    return ""
+
+    except Exception:
+        # On any unexpected error, return empty string rather than crashing
+        return ""
+
+    # If no extractor available, return empty string
+    return ""
     resource_manager = PDFResourceManager()
     fake_file_handle = io.StringIO()
     converter = TextConverter(resource_manager, fake_file_handle, laparams=LAParams())
@@ -76,7 +198,6 @@ def course_recommender(course_list):
     st.subheader("**Courses & Certificates Recommendations 👨‍🎓**")
     c = 0
     rec_course = []
-    ## slider to choose from range 1-10
     no_of_reco = st.slider('Choose Number of Course Recommendations:', 1, 10, 5)
     random.shuffle(course_list)
     for c_name, c_link in course_list:
@@ -88,16 +209,42 @@ def course_recommender(course_list):
     return rec_course
 
 
-###### Database Stuffs ######
-
-
-# sql connector
-connection = pymysql.connect(host='localhost',user='root',password='root@MySQL4admin',db='cv')
-cursor = connection.cursor()
+connection = None
+cursor = None
+if DBAPI == 'pymysql':
+    try:
+        connection = pymysql.connect(host='localhost', user='root', password='root@MySQL4admin', db='cv')
+        cursor = connection.cursor()
+    except Exception:
+        connection = None
+        cursor = None
+elif DBAPI == 'mysqlconnector':
+    try:
+        # mysql.connector uses 'database' parameter name
+        connection = mysql_connector.connect(host='localhost', user='root', password='root@MySQL4admin', database='cv')
+        cursor = connection.cursor()
+    except Exception:
+        connection = None
+        cursor = None
+else:
+    connection = None
+    cursor = None
+if 'PYMYSQL_AVAILABLE' in globals() and PYMYSQL_AVAILABLE:
+    try:
+        connection = pymysql.connect(host='localhost', user='root', password='root@MySQL4admin', db='cv')
+        cursor = connection.cursor()
+    except Exception:
+        connection = None
+        cursor = None
+else:
+    connection = None
+    cursor = None
 
 
 # inserting miscellaneous data, fetched results, prediction and recommendation into user_data table
 def insert_data(sec_token,ip_add,host_name,dev_user,os_name_ver,latlong,city,state,country,act_name,act_mail,act_mob,name,email,res_score,timestamp,no_of_pages,reco_field,cand_level,skills,recommended_skills,courses,pdf_name):
+    if cursor is None:
+        return
     DB_table_name = 'user_data'
     insert_sql = "insert into " + DB_table_name + """
     values (0,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s)"""
@@ -108,6 +255,8 @@ def insert_data(sec_token,ip_add,host_name,dev_user,os_name_ver,latlong,city,sta
 
 # inserting feedback data into user_feedback table
 def insertf_data(feed_name,feed_email,feed_score,comments,Timestamp):
+    if cursor is None:
+        return
     DBf_table_name = 'user_feedback'
     insertfeed_sql = "insert into " + DBf_table_name + """
     values (0,%s,%s,%s,%s,%s)"""
@@ -134,7 +283,7 @@ def run():
     img = Image.open('./Logo/RESUM.png')
     st.image(img)
     st.sidebar.markdown("# Choose Something...")
-    activities = ["User", "Feedback", "About", "Admin"]
+    activities = ["User", "Feedback", "About"] + (["Admin"] if cursor is not None else [])
     choice = st.sidebar.selectbox("Choose among the given options:", activities)
     link = '<b>Built with 🤍 by <a href="https://dnoobnerd.netlify.app/" style="text-decoration: none; color: #021659;">Deepak Padhi</a></b>' 
     st.sidebar.markdown(link, unsafe_allow_html=True)
@@ -156,79 +305,120 @@ def run():
     ###### Creating Database and Table ######
 
 
-    # Create the DB
-    db_sql = """CREATE DATABASE IF NOT EXISTS CV;"""
-    cursor.execute(db_sql)
+    if cursor is not None:
+        db_sql = """CREATE DATABASE IF NOT EXISTS CV;"""
+        cursor.execute(db_sql)
 
 
     # Create table user_data and user_feedback
-    DB_table_name = 'user_data'
-    table_sql = "CREATE TABLE IF NOT EXISTS " + DB_table_name + """
-                    (ID INT NOT NULL AUTO_INCREMENT,
-                    sec_token varchar(20) NOT NULL,
-                    ip_add varchar(50) NULL,
-                    host_name varchar(50) NULL,
-                    dev_user varchar(50) NULL,
-                    os_name_ver varchar(50) NULL,
-                    latlong varchar(50) NULL,
-                    city varchar(50) NULL,
-                    state varchar(50) NULL,
-                    country varchar(50) NULL,
-                    act_name varchar(50) NOT NULL,
-                    act_mail varchar(50) NOT NULL,
-                    act_mob varchar(20) NOT NULL,
-                    Name varchar(500) NOT NULL,
-                    Email_ID VARCHAR(500) NOT NULL,
-                    resume_score VARCHAR(8) NOT NULL,
-                    Timestamp VARCHAR(50) NOT NULL,
-                    Page_no VARCHAR(5) NOT NULL,
-                    Predicted_Field BLOB NOT NULL,
-                    User_level BLOB NOT NULL,
-                    Actual_skills BLOB NOT NULL,
-                    Recommended_skills BLOB NOT NULL,
-                    Recommended_courses BLOB NOT NULL,
-                    pdf_name varchar(50) NOT NULL,
-                    PRIMARY KEY (ID)
-                    );
-                """
-    cursor.execute(table_sql)
-
-
-    DBf_table_name = 'user_feedback'
-    tablef_sql = "CREATE TABLE IF NOT EXISTS " + DBf_table_name + """
-                    (ID INT NOT NULL AUTO_INCREMENT,
-                        feed_name varchar(50) NOT NULL,
-                        feed_email VARCHAR(50) NOT NULL,
-                        feed_score VARCHAR(5) NOT NULL,
-                        comments VARCHAR(100) NULL,
+    if cursor is not None:
+        DB_table_name = 'user_data'
+        table_sql = "CREATE TABLE IF NOT EXISTS " + DB_table_name + """
+                        (ID INT NOT NULL AUTO_INCREMENT,
+                        sec_token varchar(20) NOT NULL,
+                        ip_add varchar(50) NULL,
+                        host_name varchar(50) NULL,
+                        dev_user varchar(50) NULL,
+                        os_name_ver varchar(50) NULL,
+                        latlong varchar(50) NULL,
+                        city varchar(50) NULL,
+                        state varchar(50) NULL,
+                        country varchar(50) NULL,
+                        act_name varchar(50) NOT NULL,
+                        act_mail varchar(50) NOT NULL,
+                        act_mob varchar(20) NOT NULL,
+                        Name varchar(500) NOT NULL,
+                        Email_ID VARCHAR(500) NOT NULL,
+                        resume_score VARCHAR(8) NOT NULL,
                         Timestamp VARCHAR(50) NOT NULL,
+                        Page_no VARCHAR(5) NOT NULL,
+                        Predicted_Field BLOB NOT NULL,
+                        User_level BLOB NOT NULL,
+                        Actual_skills BLOB NOT NULL,
+                        Recommended_skills BLOB NOT NULL,
+                        Recommended_courses BLOB NOT NULL,
+                        pdf_name varchar(50) NOT NULL,
                         PRIMARY KEY (ID)
-                    );
-                """
-    cursor.execute(tablef_sql)
+                        );
+                    """
+        cursor.execute(table_sql)
+
+
+    if cursor is not None:
+        DBf_table_name = 'user_feedback'
+        tablef_sql = "CREATE TABLE IF NOT EXISTS " + DBf_table_name + """
+                        (ID INT NOT NULL AUTO_INCREMENT,
+                            feed_name varchar(50) NOT NULL,
+                            feed_email VARCHAR(50) NOT NULL,
+                            feed_score VARCHAR(5) NOT NULL,
+                            comments VARCHAR(100) NULL,
+                            Timestamp VARCHAR(50) NOT NULL,
+                            PRIMARY KEY (ID)
+                        );
+                    """
+        cursor.execute(tablef_sql)
 
 
     ###### CODE FOR CLIENT SIDE (USER) ######
 
     if choice == 'User':
         
-        # Collecting Miscellaneous Information
-        act_name = st.text_input('Name*')
-        act_mail = st.text_input('Mail*')
-        act_mob  = st.text_input('Mobile Number*')
-        sec_token = secrets.token_urlsafe(12)
-        host_name = socket.gethostname()
-        ip_add = socket.gethostbyname(host_name)
         dev_user = os.getlogin()
         os_name_ver = platform.system() + " " + platform.release()
-        g = geocoder.ip('me')
-        latlong = g.latlng
-        geolocator = Nominatim(user_agent="http")
-        location = geolocator.reverse(latlong, language='en')
-        address = location.raw['address']
-        cityy = address.get('city', '')
+        # Try to get public IP based lat/long via geocoder if available, otherwise fallback to ipinfo.io
+        latlong = None
+        if GEOCODER_AVAILABLE:
+            try:
+                g = geocoder.ip('me')
+                latlong = g.latlng
+            except Exception:
+                latlong = None
+        else:
+            try:
+                resp = requests.get('https://ipinfo.io/json', timeout=5)
+                if resp.ok:
+                    data = resp.json()
+                    loc = data.get('loc')
+                    if loc:
+                        parts = loc.split(',')
+                        try:
+                            latlong = [float(parts[0]), float(parts[1])]
+                        except Exception:
+                            latlong = None
+                else:
+                    latlong = None
+            except Exception:
+                latlong = None
+        # Ensure we have a valid latlong list
+        if not latlong:
+            latlong = [0.0, 0.0]
+
+        location = None
+        if GEOPY_AVAILABLE and Nominatim is not None:
+            try:
+                geolocator = Nominatim(user_agent="ai-resume-analyzer")
+                location = geolocator.reverse(f"{latlong[0]}, {latlong[1]}", language='en')
+            except Exception:
+                location = None
+        else:
+            location = None
+
+        address = {}
+        if location and hasattr(location, 'raw'):
+            address = location.raw.get('address', {})
+        try:
+            location = geolocator.reverse(f"{latlong[0]}, {latlong[1]}", language='en')
+        except Exception:
+            location = None
+
+        address = {}
+        if location and hasattr(location, 'raw'):
+            address = location.raw.get('address', {})
+
+        # prefer different possible keys for locality
+        cityy = address.get('city', '') or address.get('town', '') or address.get('village', '')
         statee = address.get('state', '')
-        countryy = address.get('country', '')  
+        countryy = address.get('country', '')
         city = cityy
         state = statee
         country = countryy
@@ -409,6 +599,20 @@ def run():
                         # course recommendation
                         rec_course = "Sorry! Not Available for this Field"
                         break
+
+                st.subheader("Job Description Match")
+                jd_text = st.text_area("Paste job description")
+                if jd_text:
+                    jd_words = set(re.findall(r"[A-Za-z][A-Za-z+#\.\-]*", jd_text.lower()))
+                    sector_vocab = set(ds_keyword + web_keyword + android_keyword + ios_keyword + uiux_keyword + n_any)
+                    jd_keywords = set([w for w in jd_words if w in sector_vocab])
+                    resume_skills = set([s.lower() for s in resume_data['skills']])
+                    matched = sorted(resume_skills.intersection(jd_keywords))
+                    missing = sorted(jd_keywords.difference(resume_skills))
+                    match_score = int(100 * (len(matched) / (len(jd_keywords) if len(jd_keywords) > 0 else 1)))
+                    st.metric("JD Match", str(match_score) + "%")
+                    st_tags(label='### Matched keywords', text='', value=matched, key='jd1')
+                    st_tags(label='### Missing keywords', text='', value=missing, key='jd2')
 
 
                 ## Resume Scorer & Resume Writing Tips
@@ -603,20 +807,18 @@ def run():
 
 
         # query to fetch data from user feedback table
-        query = 'select * from user_feedback'        
-        plotfeed_data = pd.read_sql(query, connection)                        
-
-
-        # fetching feed_score from the query and getting the unique values and total value count 
+        query = 'select * from user_feedback'
+        plotfeed_data = pd.read_sql(query, connection)
         labels = plotfeed_data.feed_score.unique()
         values = plotfeed_data.feed_score.value_counts()
-
-
         # plotting pie chart for user ratings
         st.subheader("**Past User Rating's**")
-        fig = px.pie(values=values, names=labels, title="Chart of User Rating Score From 1 - 5", color_discrete_sequence=px.colors.sequential.Aggrnyl)
-        st.plotly_chart(fig)
-
+        if PLOTLY_AVAILABLE:
+            fig = px.pie(values=values, names=labels, title="Chart of User Rating Score From 1 - 5", color_discrete_sequence=px.colors.sequential.Aggrnyl)
+            st.plotly_chart(fig)
+        else:
+            st.warning("Plotly is not available; showing raw rating counts instead.")
+            st.dataframe(pd.DataFrame({'label': list(labels), 'value': list(values)}))
 
         #  Fetching Comment History
         cursor.execute('select feed_name, comments from user_feedback')
@@ -704,45 +906,77 @@ def run():
                 st.header("**User's Feedback Data**")
                 df = pd.DataFrame(data, columns=['ID', 'Name', 'Email', 'Feedback Score', 'Comments', 'Timestamp'])
                 st.dataframe(df)
-
-                ### query to fetch data from user_feedback(table)
-                query = 'select * from user_feedback'
-                plotfeed_data = pd.read_sql(query, connection)                        
-
-                ### Analyzing All the Data's in pie charts
-
-                # fetching feed_score from the query and getting the unique values and total value count 
-                labels = plotfeed_data.feed_score.unique()
-                values = plotfeed_data.feed_score.value_counts()
-                
                 # Pie chart for user ratings
                 st.subheader("**User Rating's**")
-                fig = px.pie(values=values, names=labels, title="Chart of User Rating Score From 1 - 5 🤗", color_discrete_sequence=px.colors.sequential.Aggrnyl)
-                st.plotly_chart(fig)
-
-                # fetching Predicted_Field from the query and getting the unique values and total value count                 
-                labels = plot_data.Predicted_Field.unique()
-                values = plot_data.Predicted_Field.value_counts()
+                if PLOTLY_AVAILABLE:
+                    fig = px.pie(values=values, names=labels, title="Chart of User Rating Score From 1 - 5 🤗", color_discrete_sequence=px.colors.sequential.Aggrnyl)
+                    st.plotly_chart(fig)
+                else:
+                    st.warning("Plotly is not available; showing raw rating counts instead.")
+                    st.dataframe(pd.DataFrame({'label': list(labels), 'value': list(values)}))
 
                 # Pie chart for predicted field recommendations
                 st.subheader("**Pie-Chart for Predicted Field Recommendation**")
-                fig = px.pie(df, values=values, names=labels, title='Predicted Field according to the Skills 👽', color_discrete_sequence=px.colors.sequential.Aggrnyl_r)
-                st.plotly_chart(fig)
-
-                # fetching User_Level from the query and getting the unique values and total value count                 
-                labels = plot_data.User_Level.unique()
-                values = plot_data.User_Level.value_counts()
-
+                if PLOTLY_AVAILABLE:
+                    fig = px.pie(df, values=values, names=labels, title='Predicted Field according to the Skills 👽', color_discrete_sequence=px.colors.sequential.Aggrnyl_r)
+                    st.plotly_chart(fig)
+                else:
+                    st.warning("Plotly is not available; showing predicted field distribution instead.")
+                    st.dataframe(pd.DataFrame({'label': list(labels), 'value': list(values)}))
+                values = plotfeed_data.feed_score.value_counts()
                 # Pie chart for User's👨‍💻 Experienced Level
                 st.subheader("**Pie-Chart for User's Experienced Level**")
-                fig = px.pie(df, values=values, names=labels, title="Pie-Chart 📈 for User's 👨‍💻 Experienced Level", color_discrete_sequence=px.colors.sequential.RdBu)
+                if PLOTLY_AVAILABLE:
+                    fig = px.pie(df, values=values, names=labels, title="Pie-Chart 📈 for User's 👨‍💻 Experienced Level", color_discrete_sequence=px.colors.sequential.RdBu)
+                    st.plotly_chart(fig)
+                else:
+                    st.warning("Plotly is not available; showing experience level distribution instead.")
+                    st.dataframe(pd.DataFrame({'label': list(labels), 'value': list(values)}))
                 st.plotly_chart(fig)
-
-                # fetching resume_score from the query and getting the unique values and total value count                 
-                labels = plot_data.resume_score.unique()                
-                values = plot_data.resume_score.value_counts()
-
                 # Pie chart for Resume Score
+                st.subheader("**Pie-Chart for Resume Score**")
+                if PLOTLY_AVAILABLE:
+                    fig = px.pie(df, values=values, names=labels, title='From 1 to 100 💯', color_discrete_sequence=px.colors.sequential.Agsunset)
+                    st.plotly_chart(fig)
+                else:
+                    st.warning("Plotly is not available; showing resume score distribution instead.")
+                    st.dataframe(pd.DataFrame({'label': list(labels), 'value': list(values)}))
+
+                # Pie chart for Users
+                st.subheader("**Pie-Chart for Users App Used Count**")
+                if PLOTLY_AVAILABLE:
+                    fig = px.pie(df, values=values, names=labels, title='Usage Based On IP Address 👥', color_discrete_sequence=px.colors.sequential.matter_r)
+                    st.plotly_chart(fig)
+                else:
+                    st.warning("Plotly is not available; showing usage by IP instead.")
+                    st.dataframe(pd.DataFrame({'label': list(labels), 'value': list(values)}))
+
+                # Pie chart for City
+                st.subheader("**Pie-Chart for City**")
+                if PLOTLY_AVAILABLE:
+                    fig = px.pie(df, values=values, names=labels, title='Usage Based On City 🌆', color_discrete_sequence=px.colors.sequential.Jet)
+                    st.plotly_chart(fig)
+                else:
+                    st.warning("Plotly is not available; showing city usage instead.")
+                    st.dataframe(pd.DataFrame({'label': list(labels), 'value': list(values)}))
+                # Pie chart for User's👨‍💻 Experienced Level
+                # Pie chart for State
+                st.subheader("**Pie-Chart for State**")
+                if PLOTLY_AVAILABLE:
+                    fig = px.pie(df, values=values, names=labels, title='Usage Based on State 🚉', color_discrete_sequence=px.colors.sequential.PuBu_r)
+                    st.plotly_chart(fig)
+                else:
+                    st.warning("Plotly is not available; showing state usage instead.")
+                    st.dataframe(pd.DataFrame({'label': list(labels), 'value': list(values)}))
+                # fetching resume_score from the query and getting the unique values and total value count                 
+                # Pie chart for Country
+                st.subheader("**Pie-Chart for Country**")
+                if PLOTLY_AVAILABLE:
+                    fig = px.pie(df, values=values, names=labels, title='Usage Based on Country 🌏', color_discrete_sequence=px.colors.sequential.Purpor_r)
+                    st.plotly_chart(fig)
+                else:
+                    st.warning("Plotly is not available; showing country usage instead.")
+                    st.dataframe(pd.DataFrame({'label': list(labels), 'value': list(values)}))
                 st.subheader("**Pie-Chart for Resume Score**")
                 fig = px.pie(df, values=values, names=labels, title='From 1 to 100 💯', color_discrete_sequence=px.colors.sequential.Agsunset)
                 st.plotly_chart(fig)

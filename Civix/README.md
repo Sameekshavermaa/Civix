@@ -261,6 +261,51 @@ The AI uses **keyword-based TF-IDF similarity** and rule-based classification â€
 
 ---
 
+## Deployment (Vercel + Railway)
+
+### 1. Deploy MySQL on Railway
+- Create a **MySQL** service in Railway.
+- Note the generated values for host, port, database, username, and password.
+
+### 2. Deploy AI service on Railway
+From `civix-ai/`:
+```bash
+railway up
+```
+Set Railway service environment variable:
+```bash
+PORT=5001
+```
+
+### 3. Deploy Spring backend on Railway
+From `civix-backend/`:
+```bash
+railway up
+```
+Set backend environment variables:
+```bash
+SPRING_PROFILES_ACTIVE=prod
+DB_URL=jdbc:mysql://<MYSQL_HOST>:<MYSQL_PORT>/<MYSQL_DB>?useSSL=true&serverTimezone=UTC&allowPublicKeyRetrieval=true
+DB_USER=<MYSQL_USER>
+DB_PASS=<MYSQL_PASSWORD>
+JWT_SECRET=<YOUR_LONG_RANDOM_SECRET>
+AI_SERVICE_URL=https://<RAILWAY_AI_DOMAIN>
+CORS_ORIGINS=https://<YOUR_VERCEL_DOMAIN>
+```
+
+### 4. Deploy frontend on Vercel
+- Update `civix-frontend/vercel.json` and replace:
+  - `https://REPLACE_WITH_RAILWAY_BACKEND_URL`
+  - with your deployed Railway backend URL.
+- From `civix-frontend/`:
+```bash
+vercel --prod
+```
+
+The frontend will call `/api/*` on Vercel, which is rewritten to Railway backend.
+
+---
+
 ## Features by Role
 
 ### Resident
